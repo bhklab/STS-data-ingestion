@@ -21,6 +21,7 @@ pymysql = ">=1.2.0,<2"
 "bioconductor-mirbaseconverter" = "*"
 "bioconductor-biomart" = "*"
 r-biocmanager = ">=1.30.27,<2"
+r-ggplot2 = ">=4.0.5,<5"
 
 [target.linux-64.dependencies]
 "bioconductor-pharmacogx" = "*"

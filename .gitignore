@@ -4,4 +4,14 @@
 .env
 
 
+# R temportary files
+.RData
+.RDataTmp
+.Rhistory
+.Ruserdata
+.Rproj.user/
+
+#macOS system files
+.DS_Store
+._*
 
