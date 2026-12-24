@@ -406,6 +406,7 @@ CCLE
 GCSI
 GDSCv1
 GDSCv2
+MCLP
 ```
 
 ---
@@ -421,6 +422,7 @@ R_LIBS_USER=NULL R_MAX_VSIZE=64Gb pixi run Rscript extraction/scripts/preclinica
 R_LIBS_USER=NULL R_MAX_VSIZE=64Gb pixi run Rscript extraction/scripts/preclinical/extract_gcsi_preclinical.R
 R_LIBS_USER=NULL R_MAX_VSIZE=64Gb pixi run Rscript extraction/scripts/preclinical/extract_gdscv1_preclinical.R
 R_LIBS_USER=NULL R_MAX_VSIZE=64Gb pixi run Rscript extraction/scripts/preclinical/extract_gdscv2_preclinical.R
+R_LIBS_USER=NULL R_MAX_VSIZE=64Gb pixi run Rscript extraction/scripts/preclinical/extract_mclp_preclinical.R
 
 pixi run python -m seeding.scripts.preclinical_seed_prism
 pixi run python -m seeding.scripts.preclinical_seed_ctrpv2
@@ -428,6 +430,7 @@ pixi run python -m seeding.scripts.preclinical_seed_ccle
 pixi run python -m seeding.scripts.preclinical_seed_gcsi
 pixi run python -m seeding.scripts.preclinical_seed_gdscv1
 pixi run python -m seeding.scripts.preclinical_seed_gdscv2
+pixi run python -m seeding.scripts.preclinical_seed_mclp
 
 pixi run python -m seeding.scripts.update_gene_table_names
 
