@@ -10,6 +10,7 @@ The datasets currently supported are:
 - GCSI
 - GDSCv1
 - GDSCv2
+- MCLP
 
 The general workflow is:
 
@@ -59,6 +60,7 @@ PSet_PRISM.rds
 Pset_CTRPv2.rds
 PSet_GDSCv1.rds
 PSet_GDSCv2.rds
+MCLP_RPPA_SE.rds
 ```
 
 The following metadata/mapping files are also required:
@@ -143,6 +145,13 @@ R_LIBS_USER=NULL R_MAX_VSIZE=64Gb pixi run Rscript extraction/scripts/preclinica
 R_LIBS_USER=NULL R_MAX_VSIZE=64Gb pixi run Rscript extraction/scripts/preclinical/extract_gcsi_preclinical.R
 R_LIBS_USER=NULL R_MAX_VSIZE=64Gb pixi run Rscript extraction/scripts/preclinical/extract_gdscv1_preclinical.R
 R_LIBS_USER=NULL R_MAX_VSIZE=64Gb pixi run Rscript extraction/scripts/preclinical/extract_gdscv2_preclinical.R
+R_LIBS_USER=NULL R_MAX_VSIZE=64Gb pixi run Rscript extraction/scripts/preclinical/extract_mclp_preclinical.R
+```
+
+Can also prefix the pixi command with the following to avoid local and env package conflicts by specifying the environment R library path:
+
+```bash
+R_LIBS_USER="$PWD/.pixi/envs/default/lib/R/library"
 ```
 
 The processed output directories are:
@@ -154,6 +163,7 @@ extraction/data/proc/preclinical/CCLE/
 extraction/data/proc/preclinical/GCSI/
 extraction/data/proc/preclinical/GDSCv1/
 extraction/data/proc/preclinical/GDSCv2/
+extraction/data/proc/preclinical/MCLP/
 ```
 
 Depending on the dataset, generated files include:
@@ -204,6 +214,7 @@ pixi run python -m seeding.scripts.preclinical_seed_ccle
 pixi run python -m seeding.scripts.preclinical_seed_gcsi
 pixi run python -m seeding.scripts.preclinical_seed_gdscv1
 pixi run python -m seeding.scripts.preclinical_seed_gdscv2
+pixi run python -m seeding.scripts.preclinical_seed_mclp
 ```
 
 The seeders populate the shared preclinical schema, including:
