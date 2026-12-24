@@ -50,7 +50,8 @@ REQUIRE_FEATURE_GENE_ID = True
 
 RNA_TRANSFORM = "tpm_to_log2_tpm_plus_one"
 # RNA-seq is standardized to log2(TPM + 1) during seeding.
-CNV_TRANSFORM = "linear_cnv_to_log2"
+# CCLE CNV is stored on the original linear relative copy-number scale.
+CNV_TRANSFORM = "none"
 
 
 REQUIRED_CELL_LINE_COLUMNS = {
@@ -141,17 +142,21 @@ def log2_tpm_plus_pseudocount_to_log2_tpm_plus_one(
     return tpm_to_log2_tpm_plus_one(tpm)
 
 
-def linear_cnv_to_log2(value: float | None) -> float | None:
-    """Convert positive linear CNV/copy-ratio values to log2 values."""
-    if value is None:
-        return None
-    if value <= 0:
-        return None
+def classify_cnv(cn: float) -> str:
+    """Classify raw, linear CCLE relative copy-number measurements."""
+    if not math.isfinite(cn) or cn < 0:
+        raise ValueError(f"Invalid linear CCLE copy number: {cn}")
 
-    out = math.log2(value)
-    if not math.isfinite(out):
-        return None
-    return out
+    if cn < 0.4:
+        return "Deep deletion"
+    elif cn < 0.7:
+        return "Deletion"
+    elif cn <= 1.3:
+        return "Normal"
+    elif cn < 2.0:
+        return "Gain"
+    else:
+        return "Amplification"
 
 
 def mutation_value_to_binary(value: Any) -> int | None:
@@ -170,8 +175,6 @@ def get_value_transform(transform_name: str) -> Callable[[float | None], float |
         return log2_tpm_plus_pseudocount_to_tpm
     if transform_name == "log2_tpm_plus_pseudocount_to_log2_tpm_plus_one":
         return log2_tpm_plus_pseudocount_to_log2_tpm_plus_one
-    if transform_name == "linear_cnv_to_log2":
-        return linear_cnv_to_log2
     if transform_name in {"", "none", "None", "null"}:
         return None
     raise ValueError(f"Unknown transform name: {transform_name}")
@@ -955,7 +958,19 @@ def seed_molecular_file(
         ]
 
         if rows:
-            stmt = mysql_insert(model.__table__).prefix_with("IGNORE")
+            stmt = mysql_insert(model.__table__)
+            if model is PreClinicalCopyNumberVariation:
+                # Only CCLE CNV is classified and upserted. Existing CNV values
+                # may still be log2-transformed from an earlier seeding run.
+                for row in rows:
+                    row["category"] = classify_cnv(row["value"])
+                stmt = stmt.on_duplicate_key_update(
+                    value=stmt.inserted.value,
+                    category=stmt.inserted.category,
+                )
+            else:
+                stmt = stmt.prefix_with("IGNORE")
+
             session.execute(stmt, rows)
             session.flush()
 
@@ -1235,6 +1250,36 @@ def seed_dataset(
     )
 
 
+def seed_cnv_only(
+    *,
+    data_dir: Path,
+    dataset_name: str,
+    chunksize: int,
+) -> None:
+    """Refresh CCLE CNV from the raw CSV without touching other data layers."""
+    validate_final_tables_model()
+    engine = alchemy_engine()
+
+    with Session(engine) as session:
+        dataset = find_dataset_by_name(session, dataset_name)
+        if dataset is None:
+            raise ValueError(f"Dataset {dataset_name!r} does not exist. Run the full seeder first.")
+
+        seed_molecular_file(
+            session,
+            data_dir=data_dir,
+            filename="pre_clinical_copy_number_variation.csv",
+            label="copy-number variation",
+            model=PreClinicalCopyNumberVariation,
+            required_columns=REQUIRED_MOLECULAR_COLUMNS,
+            valid_sample_ids=get_sample_ids_for_dataset(session, dataset.id),
+            valid_gene_ids=get_gene_ids(session),
+            chunksize=chunksize,
+            value_transform=None,
+        )
+        session.commit()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=("Seed CCLE preclinical data, including mutation, miRNA, RPPA, " "methylation.tss_1kb, and mass-spec intensity.")
@@ -1266,6 +1311,11 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"Delete existing CCLE dataset rows before reloading.",
     )
     parser.add_argument(
+        "--cnv-only",
+        action="store_true",
+        help="Refresh only CCLE CNV values and categories for an existing dataset.",
+    )
+    parser.add_argument(
         "--auto-prefix-samples",
         action="store_true",
         help=(
@@ -1283,7 +1333,19 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
-    args = build_parser().parse_args()
+    parser = build_parser()
+    args = parser.parse_args()
+
+    if args.cnv_only:
+        if args.replace:
+            parser.error("--cnv-only cannot be combined with --replace.")
+        seed_cnv_only(
+            data_dir=args.data_dir,
+            dataset_name=args.dataset_name,
+            chunksize=args.chunksize,
+        )
+        return
+
     seed_dataset(
         data_dir=args.data_dir,
         dataset_name=args.dataset_name,

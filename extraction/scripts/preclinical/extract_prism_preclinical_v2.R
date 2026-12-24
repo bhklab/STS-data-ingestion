@@ -95,6 +95,12 @@ filtered_cell_line_table <- filter_cell_lines(prism_pset)
 #Create sample table
 sample_table <- create_sample_table(filtered_cell_line_table, prism_pset)
 
+#Retrieve original criteria cell lines for audit purposes not in the final extraction set
+original_criteria_cell_lines <- tolower(unlist(strsplit(TARGET_CELL_LINES_RAW, "\\|")))
+original_criteria_cell_lines_not_in_final_set <- setdiff(original_criteria_cell_lines, tolower(filtered_cell_line_table$cell_line_name))
+#write original criteria cell lines not in final extraction set to CSV for audit purposes
+write.csv(original_criteria_cell_lines_not_in_final_set, paste0(OUT_DIR, "/original_criteria_cell_lines_not_in_final_set.csv"), row.names = FALSE)
+
 
 #Write cell line table to CSV
 write.csv(filtered_cell_line_table, paste0(OUT_DIR, "/pre_clinical_cell_line.csv"), row.names = FALSE)

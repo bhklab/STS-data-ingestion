@@ -463,6 +463,7 @@ class PreClinicalCopyNumberVariation(Base):
     )
     gene_id: Mapped[str] = mapped_column(String(255), nullable=False)
     value: Mapped[float] = mapped_column(Float, nullable=False)
+    category: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     __table_args__ = (
         UniqueConstraint(
