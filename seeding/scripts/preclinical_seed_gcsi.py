@@ -15,7 +15,7 @@ from ..models.tables import (
     Base,
     PreClinicalCellLine,
     PreClinicalCopyNumberVariation,
-    PreClinicalDataset,
+    Dataset,
     PreClinicalGene,
     PreClinicalMicroarray,
     PreClinicalRnaSeq,
@@ -32,8 +32,9 @@ DEFAULT_CHUNK_SIZE = 100_000
 LOAD_RNA_SEQ = True
 LOAD_MICROARRAY = False
 LOAD_CNV = True
-RNA_TRANSFORM = "log2_tpm_plus_pseudocount_to_log2_tpm_plus_one"
-# RNA-seq is standardized to log2(TPM + 1) during seeding.
+# Mutation is intentionally not seeded for GCSI.
+LOAD_MUTATION = False
+RNA_TRANSFORM = "log2_tpm_plus_pseudocount_to_tpm"
 CNV_TRANSFORM = "none"
 
 
@@ -62,19 +63,6 @@ REQUIRED_GENE_COLUMNS = {"id", "name"}
 REQUIRED_MOLECULAR_COLUMNS = {"sample_id", "gene_id", "value"}
 
 
-def tpm_to_log2_tpm_plus_one(value: float | None) -> float | None:
-    """Convert TPM values to the standardized log2(TPM + 1) scale."""
-    if value is None:
-        return None
-    if value < 0:
-        return None
-
-    out = math.log2(value + 1.0)
-    if not math.isfinite(out):
-        return None
-    return out
-
-
 def log2_tpm_plus_pseudocount_to_tpm(value: float | None) -> float | None:
     """Convert log2(TPM + 0.001) values back to TPM."""
     if value is None:
@@ -84,14 +72,6 @@ def log2_tpm_plus_pseudocount_to_tpm(value: float | None) -> float | None:
     if not math.isfinite(out):
         return None
     return out
-
-
-def log2_tpm_plus_pseudocount_to_log2_tpm_plus_one(
-    value: float | None,
-) -> float | None:
-    """Convert log2(TPM + 0.001) source values to standardized log2(TPM + 1)."""
-    tpm = log2_tpm_plus_pseudocount_to_tpm(value)
-    return tpm_to_log2_tpm_plus_one(tpm)
 
 
 def linear_cnv_to_log2(value: float | None) -> float | None:
@@ -108,12 +88,8 @@ def linear_cnv_to_log2(value: float | None) -> float | None:
 
 
 def get_value_transform(transform_name: str) -> Callable[[float | None], float | None] | None:
-    if transform_name == "tpm_to_log2_tpm_plus_one":
-        return tpm_to_log2_tpm_plus_one
     if transform_name == "log2_tpm_plus_pseudocount_to_tpm":
         return log2_tpm_plus_pseudocount_to_tpm
-    if transform_name == "log2_tpm_plus_pseudocount_to_log2_tpm_plus_one":
-        return log2_tpm_plus_pseudocount_to_log2_tpm_plus_one
     if transform_name == "linear_cnv_to_log2":
         return linear_cnv_to_log2
     if transform_name in {"", "none", "None", "null"}:
@@ -301,8 +277,8 @@ def ensure_prefixed_sample_ids(sample_ids: list[Any], *, auto_prefix: bool) -> l
 
 
 def validate_final_tables_model() -> None:
-    if PreClinicalDataset.__tablename__ != "datasets":
-        raise RuntimeError("tables.py must map PreClinicalDataset to the datasets table.")
+    if Dataset.__tablename__ != "datasets":
+        raise RuntimeError("tables.py must map Dataset to the datasets table.")
     for attr in (
         "name",
         "version",
@@ -314,8 +290,8 @@ def validate_final_tables_model() -> None:
         "key_study_findings",
         "clinical",
     ):
-        if not hasattr(PreClinicalDataset, attr):
-            raise RuntimeError(f"tables.py must define PreClinicalDataset.{attr}.")
+        if not hasattr(Dataset, attr):
+            raise RuntimeError(f"tables.py must define Dataset.{attr}.")
     if not hasattr(PreClinicalSample, "id"):
         raise RuntimeError("tables.py must define PreClinicalSample.id as the primary key.")
     if not hasattr(PreClinicalSample, "dataset_id"):
@@ -331,7 +307,7 @@ def validate_final_tables_model() -> None:
 
 def create_required_tables(engine) -> None:
     tables = [
-        PreClinicalDataset.__table__,
+        Dataset.__table__,
         PreClinicalCellLine.__table__,
         PreClinicalSample.__table__,
         PreClinicalTreatmentResponse.__table__,
@@ -354,10 +330,10 @@ def chunked(items: list[Any], size: int) -> Iterable[list[Any]]:
         yield items[start : start + size]
 
 
-def find_dataset_by_name(session: Session, dataset_name: str) -> PreClinicalDataset | None:
+def find_dataset_by_name(session: Session, dataset_name: str) -> Dataset | None:
     return session.scalar(
-        select(PreClinicalDataset).where(
-            func.lower(PreClinicalDataset.name) == dataset_name.lower()
+        select(Dataset).where(
+            func.lower(Dataset.name) == dataset_name.lower()
         )
     )
 
@@ -449,7 +425,7 @@ def delete_existing_dataset(session: Session, dataset_name: str) -> None:
     )
     session.execute(delete(PreClinicalSample).where(PreClinicalSample.dataset_id == dataset.id))
     session.execute(delete(PreClinicalCellLine).where(PreClinicalCellLine.dataset_id == dataset.id))
-    session.execute(delete(PreClinicalDataset).where(PreClinicalDataset.id == dataset.id))
+    session.execute(delete(Dataset).where(Dataset.id == dataset.id))
     session.flush()
 
 
@@ -458,12 +434,12 @@ def get_or_create_dataset(
     *,
     dataset_name: str,
     metadata_csv: Path,
-) -> PreClinicalDataset:
+) -> Dataset:
     metadata = load_dataset_metadata(dataset_name, metadata_csv)
     dataset = find_dataset_by_name(session, metadata["name"])
 
     if dataset is None:
-        dataset = PreClinicalDataset(**metadata)
+        dataset = Dataset(**metadata)
         session.add(dataset)
         session.flush()
         return dataset
@@ -755,7 +731,7 @@ def seed_dataset(
 
     with Session(engine) as session:
         if replace:
-            print(f"Replacing existing dataset rows for {gCSI}")
+            print(f"Replacing existing dataset rows for {dataset_name}")
             delete_existing_dataset(session, dataset_name)
             session.commit()
 

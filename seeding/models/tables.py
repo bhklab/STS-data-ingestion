@@ -1,11 +1,13 @@
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -30,18 +32,295 @@ class ClinicalDataset(Base):
     name: Mapped[str] = mapped_column(Text())
 
 
-class ClinicalPatient(Base):
-    __tablename__ = "clinical_patient"
+class ClinicalSample(Base):
+    __tablename__ = "clinical_sample"
 
     id: Mapped[str] = mapped_column(String(100), primary_key=True)
     dataset_id: Mapped[int] = mapped_column(
         Integer,
-        ForeignKey("clinical_dataset.id"),
+        ForeignKey("datasets.id"),
     )
-    race: Mapped[str | None] = mapped_column(String(30), nullable=True)
-    ethnicity: Mapped[str | None] = mapped_column(String(30), nullable=True)
-    gender: Mapped[str | None] = mapped_column(String(1), nullable=True)
-    sex_at_birth: Mapped[str | None] = mapped_column(String(1), nullable=True)
+    race: Mapped[str | None] = mapped_column(String(30), nullable=True) # race_standardized
+    ethnicity: Mapped[str | None] = mapped_column(String(30), nullable=True) # ethnicity_standardized
+    sex: Mapped[str | None] = mapped_column(String(1), nullable=True) # sex_curated
+    age: Mapped[int | None] = mapped_column(Integer, nullable=True) # age_curated
+    histology: Mapped[str | None] = mapped_column(String(50), nullable=True) # histo
+    tissue: Mapped[str | None] = mapped_column(String(50), nullable=True) # cancer_type
+    tissue_origin: Mapped[str | None] = mapped_column(String(100), nullable=True) # tissue_or_organ_of_origin
+    
+
+class ClinicalAntigen(Base):
+    __tablename__ = "clinical_antigen"
+
+    id: Mapped[str] = mapped_column(
+        String(100),
+        primary_key=True,
+    ) # Ex. AGID00100
+    catalogue_number: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+    peptide_target: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+    peptide_target_gene: Mapped[str | None] = mapped_column(
+        String(255),
+        ForeignKey("pre_clinical_gene.id"),
+        nullable=True,
+    )
+
+
+class ClinicalProbe(Base):
+    __tablename__ = "clinical_probe"
+
+    id: Mapped[str] = mapped_column(
+        String(100),
+        primary_key=True,
+    ) # Ex. cg13869341
+    name: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+
+
+class ClinicalRNA(Base):
+    __tablename__ = "clinical_rna"
+
+    gene_id: Mapped[str] = mapped_column(
+        String(255),
+        ForeignKey("pre_clinical_gene.id"),
+        primary_key=True,
+    )
+    sample_id: Mapped[str] = mapped_column(
+        String(100),
+        ForeignKey("clinical_sample.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    value: Mapped[float | None] = mapped_column(
+        Float,
+        nullable=True,
+    ) # tpm_unstrand matrix
+
+    __table_args__ = (
+        UniqueConstraint(
+            "sample_id",
+            "gene_id",
+            name="uq_clinical_rna_sample_gene",
+        ),
+    )
+
+
+class ClinicalMutation(Base):
+    __tablename__ = "clinical_mutation"
+
+    gene_id: Mapped[str] = mapped_column(
+        String(255),
+        ForeignKey("pre_clinical_gene.id"),
+        primary_key=True,
+    )
+    sample_id: Mapped[str] = mapped_column(
+        String(100),
+        ForeignKey("clinical_sample.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    mutation: Mapped[bool | None] = mapped_column(
+        Boolean,
+        nullable=True,
+    ) # mutation matrix
+    oncoprint: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    ) # oncoprint matrix
+
+    __table_args__ = (
+        UniqueConstraint(
+            "sample_id",
+            "gene_id",
+            name="uq_clinical_mutation_sample_gene",
+        ),
+    )
+
+
+class ClinicalCNV(Base):
+    __tablename__ = "clinical_cnv"
+
+    gene_id: Mapped[str] = mapped_column(
+        String(255),
+        ForeignKey("pre_clinical_gene.id"),
+        primary_key=True,
+    )
+    sample_id: Mapped[str] = mapped_column(
+        String(100),
+        ForeignKey("clinical_sample.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    value: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    ) # copy_number
+
+    __table_args__ = (
+        UniqueConstraint(
+            "sample_id",
+            "gene_id",
+            name="uq_clinical_cnv_sample_gene",
+        ),
+    )
+
+
+class ClinicalRPPA(Base):
+    __tablename__ = "clinical_rppa"
+
+    antigen_id: Mapped[str] = mapped_column(
+        String(100),
+        ForeignKey("clinical_antigen.id"),
+        primary_key=True,
+    )
+    sample_id: Mapped[str] = mapped_column(
+        String(100),
+        ForeignKey("clinical_sample.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    value: Mapped[float | None] = mapped_column(
+        Float,
+        nullable=True,
+    ) # expression matrix
+
+    __table_args__ = (
+        UniqueConstraint(
+            "sample_id",
+            "antigen_id",
+            name="uq_clinical_rppa_sample_antigen",
+        ),
+    )
+
+
+class ClinicalMiRNA(Base):
+    __tablename__ = "clinical_mirna"
+
+    id: Mapped[str] = mapped_column(
+        String(255),
+        primary_key=True,
+    ) # Ex. hsa-let-7a-1
+    sample_id: Mapped[str] = mapped_column(
+        String(100),
+        ForeignKey("clinical_sample.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    gene_id: Mapped[str | None] = mapped_column(
+        String(255),
+        ForeignKey("pre_clinical_gene.id"),
+        nullable=True,
+    )
+    value: Mapped[float | None] = mapped_column(
+        Float,
+        nullable=True,
+    ) #rpm matrix
+
+    __table_args__ = (
+        UniqueConstraint(
+            "sample_id",
+            "id",
+            name="uq_clinical_mirna_sample_id",
+        ),
+    )
+
+
+class ClinicalMethylation(Base):
+    __tablename__ = "clinical_methylation"
+
+    probe_id: Mapped[str] = mapped_column(
+        String(100),
+        ForeignKey("clinical_probe.id"),
+        primary_key=True,
+    )
+    sample_id: Mapped[str] = mapped_column(
+        String(100),
+        ForeignKey("clinical_sample.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    value: Mapped[float | None] = mapped_column(
+        Float,
+        nullable=True,
+    ) #listData [[1]] matrix
+
+    __table_args__ = (
+        UniqueConstraint(
+            "sample_id",
+            "probe_id",
+            name="uq_clinical_methylation_sample_probe",
+        ),
+    )
+
+
+class ClinicalSlide(Base):
+    __tablename__ = "clinical_slide"
+
+    # Full slide barcode + UUID, e.g. TCGA-3B-A9HI-01Z-00-DX1.FF553011-934A-4E3E-AA53-B87FC307E095.
+	# Note: One sample can have multiple slides (some samples have up to 9).
+    id: Mapped[str] = mapped_column(String(150), primary_key=True)
+    sample_id: Mapped[str] = mapped_column(
+        String(100),
+        ForeignKey("clinical_sample.id", ondelete="CASCADE")
+    )
+    dataset_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("datasets.id"),
+    )
+    n_tiles: Mapped[int] = mapped_column(Integer)
+    embedding_dim: Mapped[int] = mapped_column(Integer)  # e.g. 1536
+
+
+class ClinicalTile(Base):
+    __tablename__ = "clinical_tile"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    slide_id: Mapped[str] = mapped_column(
+        String(150),
+        ForeignKey("clinical_slide.id", ondelete="CASCADE"),
+        index=True,
+    )
+    tile_index: Mapped[int] = mapped_column(Integer)
+    x: Mapped[float] = mapped_column(Float)
+    y: Mapped[float] = mapped_column(Float)
+
+    __table_args__ = (
+        UniqueConstraint("slide_id", "tile_index", name="uq_tile_slide_index"),
+    )
+
+
+class ClinicalEmbedding(Base):
+    __tablename__ = "clinical_embedding"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    slide_id: Mapped[str] = mapped_column(
+        String(150),
+        ForeignKey("clinical_slide.id", ondelete="CASCADE"),
+        index=True,
+    )
+    tile_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("clinical_tile.id", ondelete="CASCADE"),
+        nullable=True,
+    )  # NULL for slide-level pooled rows (kind="slide_mean")
+    model_name: Mapped[str] = mapped_column(String(100))
+    kind: Mapped[str] = mapped_column(String(20))  # "tile" | "slide_mean"
+    embedding: Mapped[bytes] = mapped_column(
+        LargeBinary
+    )  # packed float32 vector, e.g. 1536 float32 = 6144 bytes/tile
+
+    __table_args__ = (
+        UniqueConstraint(
+            "slide_id", "model_name", "kind", "tile_id",
+            name="uq_embedding_slide_model_kind_tile",
+        ),
+        CheckConstraint(
+            "(kind = 'tile' AND tile_id IS NOT NULL) "
+            "OR (kind = 'slide_mean' AND tile_id IS NULL)",
+            name="ck_embedding_kind_tile_id",
+        ),
+    )
 
 
 """
@@ -70,6 +349,13 @@ Molecular CSVs:
     pre_clinical_microarray.csv: sample_id,gene_id,value
     pre_clinical_copy_number_variation.csv: sample_id,gene_id,value
     pre_clinical_mutation.csv: sample_id,gene_id,value
+    pre_clinical_mirna.csv: id,sample_id,gene_id,value
+    pre_clinical_rppa.csv:
+        feature_id,sample_id,gene_symbol_primary,gene_id,value
+    pre_clinical_methylation_tss_1kb.csv:
+        locus_id,sample_id,gene_symbol,gene_id,value
+    pre_clinical_massspec_intensity.csv:
+        feature_protein_id,sample_id,gene_symbol_primary,gene_id,value
 
 pre_clinical_gene.csv:
     id,name
@@ -78,7 +364,7 @@ pre_clinical_gene.csv:
 """
 
 
-class PreClinicalDataset(Base):
+class Dataset(Base):
     __tablename__ = "datasets"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -135,7 +421,7 @@ class PreClinicalCellLine(Base):
         Index("ix_pc_cell_line_accession", "accession"),
     )
 
-    dataset: Mapped["PreClinicalDataset"] = relationship(back_populates="cell_lines")
+    dataset: Mapped["Dataset"] = relationship(back_populates="cell_lines")
     samples: Mapped[list["PreClinicalSample"]] = relationship(
         back_populates="cell_line",
         cascade="all, delete-orphan",
@@ -230,7 +516,7 @@ class PreClinicalSample(Base):
         ),
     )
 
-    dataset: Mapped["PreClinicalDataset"] = relationship(
+    dataset: Mapped["Dataset"] = relationship(
         back_populates="samples",
         overlaps="cell_line,samples",
     )
@@ -252,6 +538,22 @@ class PreClinicalSample(Base):
         cascade="all, delete-orphan",
     )
     mutations: Mapped[list["PreClinicalMutation"]] = relationship(
+        back_populates="sample",
+        cascade="all, delete-orphan",
+    )
+    mirna_data: Mapped[list["PreClinicalMirna"]] = relationship(
+        back_populates="sample",
+        cascade="all, delete-orphan",
+    )
+    rppa_data: Mapped[list["PreClinicalRppa"]] = relationship(
+        back_populates="sample",
+        cascade="all, delete-orphan",
+    )
+    methylation_tss_1kb_data: Mapped[list["PreClinicalMethylationTss1kb"]] = relationship(
+        back_populates="sample",
+        cascade="all, delete-orphan",
+    )
+    massspec_intensity_data: Mapped[list["PreClinicalMassSpecIntensity"]] = relationship(
         back_populates="sample",
         cascade="all, delete-orphan",
     )
@@ -292,7 +594,7 @@ class PreClinicalTreatmentResponse(Base):
         Index("ix_pc_tr_cid", "cid"),
     )
 
-    dataset: Mapped["PreClinicalDataset"] = relationship(
+    dataset: Mapped["Dataset"] = relationship(
         back_populates="treatment_responses",
         overlaps="cell_line,treatment_responses",
     )
@@ -440,6 +742,7 @@ class PreClinicalCopyNumberVariation(Base):
     )
     gene_id: Mapped[str] = mapped_column(String(255), nullable=False)
     value: Mapped[float] = mapped_column(Float, nullable=False)
+    category: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     __table_args__ = (
         UniqueConstraint(
@@ -475,3 +778,117 @@ class PreClinicalMutation(Base):
     )
 
     sample: Mapped["PreClinicalSample"] = relationship(back_populates="mutations")
+
+
+class PreClinicalMirna(Base):
+    __tablename__ = "pre_clinical_mirna"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    sample_id: Mapped[str] = mapped_column(
+        String(255),
+        ForeignKey("pre_clinical_sample.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    mimat_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    gene_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    value: Mapped[float] = mapped_column(Float, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "sample_id",
+            "mimat_id",
+            name="uq_pc_mirna_sample_mimat",
+        ),
+    )
+
+    sample: Mapped["PreClinicalSample"] = relationship(
+        back_populates="mirna_data"
+    )
+
+
+class PreClinicalRppa(Base):
+    __tablename__ = "pre_clinical_rppa"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    sample_id: Mapped[str] = mapped_column(
+        String(255),
+        ForeignKey("pre_clinical_sample.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    feature_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    gene_symbol_primary: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+    gene_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    value: Mapped[float] = mapped_column(Float, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "sample_id",
+            "feature_id",
+            name="uq_pc_rppa_sample_feature",
+        ),
+    )
+
+    sample: Mapped["PreClinicalSample"] = relationship(
+        back_populates="rppa_data"
+    )
+
+
+class PreClinicalMethylationTss1kb(Base):
+    __tablename__ = "pre_clinical_methylation_tss_1kb"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    sample_id: Mapped[str] = mapped_column(
+        String(255),
+        ForeignKey("pre_clinical_sample.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    locus_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    gene_symbol: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    gene_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    value: Mapped[float] = mapped_column(Float, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "sample_id",
+            "locus_id",
+            name="uq_pc_methylation_tss1kb_sample_locus",
+        ),
+    )
+
+    sample: Mapped["PreClinicalSample"] = relationship(
+        back_populates="methylation_tss_1kb_data"
+    )
+
+
+class PreClinicalMassSpecIntensity(Base):
+    __tablename__ = "pre_clinical_massspec_intensity"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    sample_id: Mapped[str] = mapped_column(
+        String(255),
+        ForeignKey("pre_clinical_sample.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    feature_protein_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    gene_symbol_primary: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+    gene_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    value: Mapped[float] = mapped_column(Float, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "sample_id",
+            "feature_protein_id",
+            name="uq_pc_massspec_sample_feature",
+        ),
+    )
+
+    sample: Mapped["PreClinicalSample"] = relationship(
+        back_populates="massspec_intensity_data"
+    )
+
