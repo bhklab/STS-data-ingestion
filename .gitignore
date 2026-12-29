@@ -1,9 +1,21 @@
 # pixi environments
 .pixi
 !.pixi/config.toml
-__pycache__
-.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+
+# Environment variables
 .env
 
+# R temporary files
+.RData
+.RDataTmp
+.Rhistory
+.Ruserdata
+.Rproj.user/
 
-
+# macOS system files
+.DS_Store
+._*
